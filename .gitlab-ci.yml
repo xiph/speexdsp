@@ -86,7 +86,7 @@ cmake-shared:
     - apt-get update &&
       apt-get install -y ninja-build meson git nasm
   script:
-    - meson setup builddir ${MESON_FLAGS}
+    - meson setup builddir -Dtests=enabled ${MESON_FLAGS}
     - ninja -C builddir
     - meson test -C builddir --print-errorlogs
     - ninja -C builddir install

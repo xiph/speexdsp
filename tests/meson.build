@@ -1,7 +1,3 @@
-if not get_option('tests').enabled()
-    subdir_done()
-endif
-
 checkasm_sources = files(
     'checkasm/checkasm.c',
     'checkasm/cpu.c',

@@ -1,6 +1,7 @@
 # Build outputs
-option('tests', type: 'feature', value: 'enabled',
-       description: 'Build test/benchmark programs')
+option('tests', type: 'feature', value: 'auto',
+       description: 'Build the checkasm SIMD tests/benchmarks (auto: only with an '
+                    + 'installed checkasm, enabled: fetch it if needed)')
 
 option('examples', type: 'feature', value: 'enabled',
        description: 'Build examples')

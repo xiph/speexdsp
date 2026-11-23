@@ -76,8 +76,12 @@ Requires Meson (0.63 or higher), and Ninja.
 
 == Running checkasm (SIMD tests/benchmarks) ==
 
+checkasm is only built by default if it is already installed. Pass
+-Dtests=enabled to have meson download it (see subprojects/checkasm.wrap)
+when it is not.
+
     rm -rf build
-    meson setup build --buildtype=release
+    meson setup build --buildtype=release -Dtests=enabled
     ninja -C build
     ./build/tests/checkasm --bench --duration=30000 --repeat=3
 

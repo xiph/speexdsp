@@ -255,15 +255,12 @@ subdir('doc')
 subdir('include/speex')
 subdir('libspeexdsp')
 
-if get_option('tests').enabled()
-    checkasm_dep = dependency('checkasm',
-        fallback: ['checkasm', 'checkasm_dep'],
-        required: false
-    )
+# Without an explicit fallback, meson only fetches subprojects/checkasm.wrap
+# when the dependency is required, so the default (auto) never downloads.
+checkasm_dep = dependency('checkasm', required: get_option('tests'))
 
-    if checkasm_dep.found()
-        subdir('tests')
-    endif
+if checkasm_dep.found()
+    subdir('tests')
 endif
 
 # summary
