@@ -1120,22 +1120,33 @@ EXPORT int speex_resampler_set_rate_frac(SpeexResamplerState *st, spx_uint32_t r
       return RESAMPLER_ERR_SUCCESS;
 
    old_den = st->den_rate;
+
+   fact = compute_gcd(ratio_num, ratio_den);
+
+   /* Validate the samp_frac_num rescale for every channel before committing
+      the new rates, so that an overflow leaves the resampler unchanged. */
+   if (old_den > 0)
+   {
+      spx_uint32_t new_den = ratio_den / fact;
+      for (i=0;i<st->nb_channels;i++)
+      {
+         spx_uint32_t rescaled;
+         if (multiply_frac(&rescaled, st->samp_frac_num[i], new_den, old_den) != RESAMPLER_ERR_SUCCESS)
+            return RESAMPLER_ERR_OVERFLOW;
+      }
+   }
+
    st->in_rate = in_rate;
    st->out_rate = out_rate;
-   st->num_rate = ratio_num;
-   st->den_rate = ratio_den;
-
-   fact = compute_gcd(st->num_rate, st->den_rate);
-
-   st->num_rate /= fact;
-   st->den_rate /= fact;
+   st->num_rate = ratio_num / fact;
+   st->den_rate = ratio_den / fact;
 
    if (old_den > 0)
    {
       for (i=0;i<st->nb_channels;i++)
       {
-         if (multiply_frac(&st->samp_frac_num[i],st->samp_frac_num[i],st->den_rate,old_den) != RESAMPLER_ERR_SUCCESS)
-            return RESAMPLER_ERR_OVERFLOW;
+         /* Cannot overflow: validated above with the same inputs. */
+         multiply_frac(&st->samp_frac_num[i], st->samp_frac_num[i], st->den_rate, old_den);
          /* Safety net */
          if (st->samp_frac_num[i] >= st->den_rate)
             st->samp_frac_num[i] = st->den_rate-1;
