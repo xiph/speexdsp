@@ -127,6 +127,7 @@ list(REMOVE_ITEM SPEEXDSP_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/libspeexdsp/testjitter.c
     ${CMAKE_CURRENT_SOURCE_DIR}/libspeexdsp/testresample.c
     ${CMAKE_CURRENT_SOURCE_DIR}/libspeexdsp/testresample2.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/libspeexdsp/testresample_reset.c
 )
 
 add_library(speexdsp ${SPEEXDSP_SOURCES})
