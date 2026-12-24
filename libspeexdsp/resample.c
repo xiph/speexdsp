@@ -336,6 +336,17 @@ static void cubic_coef(spx_word16_t frac, spx_word16_t interp[4])
 }
 #endif
 
+#define RESAMP_ADVANCE_PHASE(ls, sfn, iadv, fadv, den) \
+   do { \
+      (ls) += (iadv); \
+      (sfn) += (fadv); \
+      if ((sfn) >= (den)) \
+      { \
+         (sfn) -= (den); \
+         (ls)++; \
+      } \
+   } while (0)
+
 static int resampler_basic_direct_single(SpeexResamplerState *st, spx_uint32_t channel_index, const spx_word16_t *in, spx_uint32_t *in_len, spx_word16_t *out, spx_uint32_t *out_len)
 {
    const int N = st->filt_len;
@@ -348,6 +359,43 @@ static int resampler_basic_direct_single(SpeexResamplerState *st, spx_uint32_t c
    const int frac_advance = st->frac_advance;
    const spx_uint32_t den_rate = st->den_rate;
    spx_word32_t sum;
+
+#ifdef OVERRIDE_INNER_PRODUCT_SINGLE_4
+   if (int_advance >= 0 && int_advance < (INT_MAX / 4) - 1)
+   {
+      const spx_int32_t max_step3 = 3 * (int_advance + 1);
+      const spx_int32_t in_lim = (spx_int32_t)*in_len;
+      const spx_int32_t out_lim = (spx_int32_t)*out_len;
+      while (last_sample >= 0 && in_lim - last_sample > max_step3 && out_sample + 3 < out_lim)
+      {
+         int ls0 = last_sample;
+         spx_uint32_t sfn0 = samp_frac_num;
+         int ls1, ls2, ls3;
+         spx_uint32_t sfn1, sfn2, sfn3;
+         float sums[4];
+
+         RESAMP_ADVANCE_PHASE(last_sample, samp_frac_num, int_advance, frac_advance, den_rate);
+         ls1 = last_sample; sfn1 = samp_frac_num;
+         RESAMP_ADVANCE_PHASE(last_sample, samp_frac_num, int_advance, frac_advance, den_rate);
+         ls2 = last_sample; sfn2 = samp_frac_num;
+         RESAMP_ADVANCE_PHASE(last_sample, samp_frac_num, int_advance, frac_advance, den_rate);
+         ls3 = last_sample; sfn3 = samp_frac_num;
+         RESAMP_ADVANCE_PHASE(last_sample, samp_frac_num, int_advance, frac_advance, den_rate);
+
+         inner_product_single_4(
+            &sinc_table[sfn0*N], &in[ls0],
+            &sinc_table[sfn1*N], &in[ls1],
+            &sinc_table[sfn2*N], &in[ls2],
+            &sinc_table[sfn3*N], &in[ls3],
+            N, sums);
+         out[out_stride * (out_sample + 0)] = sums[0];
+         out[out_stride * (out_sample + 1)] = sums[1];
+         out[out_stride * (out_sample + 2)] = sums[2];
+         out[out_stride * (out_sample + 3)] = sums[3];
+         out_sample += 4;
+      }
+   }
+#endif
 
    while (!(last_sample >= (spx_int32_t)*in_len || out_sample >= (spx_int32_t)*out_len))
    {
@@ -455,6 +503,56 @@ static int resampler_basic_interpolate_single(SpeexResamplerState *st, spx_uint3
    const spx_uint32_t den_rate = st->den_rate;
    spx_word32_t sum;
 
+#ifdef OVERRIDE_INTERPOLATE_PRODUCT_SINGLE_4
+   if (int_advance >= 0 && int_advance < (INT_MAX / 4) - 1)
+   {
+      const spx_int32_t max_step3 = 3 * (int_advance + 1);
+      const spx_int32_t in_lim = (spx_int32_t)*in_len;
+      const spx_int32_t out_lim = (spx_int32_t)*out_len;
+      const spx_uint32_t oversample = st->oversample;
+      const spx_word16_t *sinc_base = st->sinc_table + oversample + 4 - 2;
+      while (last_sample >= 0 && in_lim - last_sample > max_step3 && out_sample + 3 < out_lim)
+      {
+         int ls0 = last_sample;
+         spx_uint32_t sfn0 = samp_frac_num;
+         int ls1, ls2, ls3;
+         spx_uint32_t sfn1, sfn2, sfn3;
+         int off0, off1, off2, off3;
+         spx_word16_t f0[4], f1[4], f2[4], f3[4];
+         float sums[4];
+
+         RESAMP_ADVANCE_PHASE(last_sample, samp_frac_num, int_advance, frac_advance, den_rate);
+         ls1 = last_sample; sfn1 = samp_frac_num;
+         RESAMP_ADVANCE_PHASE(last_sample, samp_frac_num, int_advance, frac_advance, den_rate);
+         ls2 = last_sample; sfn2 = samp_frac_num;
+         RESAMP_ADVANCE_PHASE(last_sample, samp_frac_num, int_advance, frac_advance, den_rate);
+         ls3 = last_sample; sfn3 = samp_frac_num;
+         RESAMP_ADVANCE_PHASE(last_sample, samp_frac_num, int_advance, frac_advance, den_rate);
+
+         off0 = sfn0*oversample/den_rate;
+         off1 = sfn1*oversample/den_rate;
+         off2 = sfn2*oversample/den_rate;
+         off3 = sfn3*oversample/den_rate;
+         cubic_coef(((float)((sfn0*oversample) % den_rate))/den_rate, f0);
+         cubic_coef(((float)((sfn1*oversample) % den_rate))/den_rate, f1);
+         cubic_coef(((float)((sfn2*oversample) % den_rate))/den_rate, f2);
+         cubic_coef(((float)((sfn3*oversample) % den_rate))/den_rate, f3);
+
+         interpolate_product_single_4(
+            &in[ls0], sinc_base - off0, f0,
+            &in[ls1], sinc_base - off1, f1,
+            &in[ls2], sinc_base - off2, f2,
+            &in[ls3], sinc_base - off3, f3,
+            N, oversample, sums);
+         out[out_stride * (out_sample + 0)] = sums[0];
+         out[out_stride * (out_sample + 1)] = sums[1];
+         out[out_stride * (out_sample + 2)] = sums[2];
+         out[out_stride * (out_sample + 3)] = sums[3];
+         out_sample += 4;
+      }
+   }
+#endif
+
    while (!(last_sample >= (spx_int32_t)*in_len || out_sample >= (spx_int32_t)*out_len))
    {
       const spx_word16_t *iptr = & in[last_sample];
@@ -471,13 +569,16 @@ static int resampler_basic_interpolate_single(SpeexResamplerState *st, spx_uint3
 #ifndef OVERRIDE_INTERPOLATE_PRODUCT_SINGLE
       int j;
       spx_word32_t accum[4] = {0,0,0,0};
+      const spx_uint32_t oversample = st->oversample;
+      const spx_word16_t *sinct = st->sinc_table + oversample + 4 - offset - 2;
 
       for(j=0;j<N;j++) {
         const spx_word16_t curr_in=iptr[j];
-        accum[0] += MULT16_16(curr_in,st->sinc_table[4+(j+1)*st->oversample-offset-2]);
-        accum[1] += MULT16_16(curr_in,st->sinc_table[4+(j+1)*st->oversample-offset-1]);
-        accum[2] += MULT16_16(curr_in,st->sinc_table[4+(j+1)*st->oversample-offset]);
-        accum[3] += MULT16_16(curr_in,st->sinc_table[4+(j+1)*st->oversample-offset+1]);
+        accum[0] += MULT16_16(curr_in,sinct[0]);
+        accum[1] += MULT16_16(curr_in,sinct[1]);
+        accum[2] += MULT16_16(curr_in,sinct[2]);
+        accum[3] += MULT16_16(curr_in,sinct[3]);
+        sinct += oversample;
       }
 
       cubic_coef(frac, interp);
@@ -518,6 +619,56 @@ static int resampler_basic_interpolate_double(SpeexResamplerState *st, spx_uint3
    const spx_uint32_t den_rate = st->den_rate;
    spx_word32_t sum;
 
+#ifdef OVERRIDE_INTERPOLATE_PRODUCT_DOUBLE_4
+   if (int_advance >= 0 && int_advance < (INT_MAX / 4) - 1)
+   {
+      const spx_int32_t max_step3 = 3 * (int_advance + 1);
+      const spx_int32_t in_lim = (spx_int32_t)*in_len;
+      const spx_int32_t out_lim = (spx_int32_t)*out_len;
+      const spx_uint32_t oversample = st->oversample;
+      const spx_word16_t *sinc_base = st->sinc_table + oversample + 4 - 2;
+      while (last_sample >= 0 && in_lim - last_sample > max_step3 && out_sample + 3 < out_lim)
+      {
+         int ls0 = last_sample;
+         spx_uint32_t sfn0 = samp_frac_num;
+         int ls1, ls2, ls3;
+         spx_uint32_t sfn1, sfn2, sfn3;
+         int off0, off1, off2, off3;
+         spx_word16_t f0[4], f1[4], f2[4], f3[4];
+         double sums[4];
+
+         RESAMP_ADVANCE_PHASE(last_sample, samp_frac_num, int_advance, frac_advance, den_rate);
+         ls1 = last_sample; sfn1 = samp_frac_num;
+         RESAMP_ADVANCE_PHASE(last_sample, samp_frac_num, int_advance, frac_advance, den_rate);
+         ls2 = last_sample; sfn2 = samp_frac_num;
+         RESAMP_ADVANCE_PHASE(last_sample, samp_frac_num, int_advance, frac_advance, den_rate);
+         ls3 = last_sample; sfn3 = samp_frac_num;
+         RESAMP_ADVANCE_PHASE(last_sample, samp_frac_num, int_advance, frac_advance, den_rate);
+
+         off0 = sfn0*oversample/den_rate;
+         off1 = sfn1*oversample/den_rate;
+         off2 = sfn2*oversample/den_rate;
+         off3 = sfn3*oversample/den_rate;
+         cubic_coef(((float)((sfn0*oversample) % den_rate))/den_rate, f0);
+         cubic_coef(((float)((sfn1*oversample) % den_rate))/den_rate, f1);
+         cubic_coef(((float)((sfn2*oversample) % den_rate))/den_rate, f2);
+         cubic_coef(((float)((sfn3*oversample) % den_rate))/den_rate, f3);
+
+         interpolate_product_double_4(
+            &in[ls0], sinc_base - off0, f0,
+            &in[ls1], sinc_base - off1, f1,
+            &in[ls2], sinc_base - off2, f2,
+            &in[ls3], sinc_base - off3, f3,
+            N, oversample, sums);
+         out[out_stride * (out_sample + 0)] = PSHR32((spx_word32_t)sums[0], 15);
+         out[out_stride * (out_sample + 1)] = PSHR32((spx_word32_t)sums[1], 15);
+         out[out_stride * (out_sample + 2)] = PSHR32((spx_word32_t)sums[2], 15);
+         out[out_stride * (out_sample + 3)] = PSHR32((spx_word32_t)sums[3], 15);
+         out_sample += 4;
+      }
+   }
+#endif
+
    while (!(last_sample >= (spx_int32_t)*in_len || out_sample >= (spx_int32_t)*out_len))
    {
       const spx_word16_t *iptr = & in[last_sample];
@@ -534,13 +685,16 @@ static int resampler_basic_interpolate_double(SpeexResamplerState *st, spx_uint3
 #ifndef OVERRIDE_INTERPOLATE_PRODUCT_DOUBLE
       int j;
       double accum[4] = {0,0,0,0};
+      const spx_uint32_t oversample = st->oversample;
+      const spx_word16_t *sinct = st->sinc_table + oversample + 4 - offset - 2;
 
       for(j=0;j<N;j++) {
         const double curr_in=iptr[j];
-        accum[0] += MULT16_16(curr_in,st->sinc_table[4+(j+1)*st->oversample-offset-2]);
-        accum[1] += MULT16_16(curr_in,st->sinc_table[4+(j+1)*st->oversample-offset-1]);
-        accum[2] += MULT16_16(curr_in,st->sinc_table[4+(j+1)*st->oversample-offset]);
-        accum[3] += MULT16_16(curr_in,st->sinc_table[4+(j+1)*st->oversample-offset+1]);
+        accum[0] += MULT16_16(curr_in,sinct[0]);
+        accum[1] += MULT16_16(curr_in,sinct[1]);
+        accum[2] += MULT16_16(curr_in,sinct[2]);
+        accum[3] += MULT16_16(curr_in,sinct[3]);
+        sinct += oversample;
       }
 
       cubic_coef(frac, interp);
