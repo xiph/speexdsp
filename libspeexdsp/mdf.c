@@ -440,6 +440,25 @@ static void dump_audio(const spx_int16_t *rec, const spx_int16_t *play, const sp
 }
 #endif
 
+static void mdf_init_prop(spx_word16_t *prop, int M)
+{
+   int i;
+   spx_word32_t sum = 0;
+   /* Ratio of ~10 between adaptation rate of first and last block */
+   spx_word16_t decay = SHR32(spx_exp(NEG16(DIV32_16(QCONST16(2.4,11),M))),1);
+   prop[0] = QCONST16(.7, 15);
+   sum = EXTEND32(prop[0]);
+   for (i=1;i<M;i++)
+   {
+      prop[i] = MULT16_16_Q15(prop[i-1], decay);
+      sum = ADD32(sum, EXTEND32(prop[i]));
+   }
+   for (i=M-1;i>=0;i--)
+   {
+      prop[i] = DIV32(MULT16_16(QCONST16(.8f,15), prop[i]),sum);
+   }
+}
+
 /** Creates a new echo canceller state */
 EXPORT SpeexEchoState *speex_echo_state_init(int frame_size, int filter_length)
 {
@@ -527,22 +546,7 @@ EXPORT SpeexEchoState *speex_echo_state_init_mc(int frame_size, int filter_lengt
       st->power_1[i] = FLOAT_ONE;
    for (i=0;i<N*M*K*C;i++)
       st->W[i] = 0;
-   {
-      spx_word32_t sum = 0;
-      /* Ratio of ~10 between adaptation rate of first and last block */
-      spx_word16_t decay = SHR32(spx_exp(NEG16(DIV32_16(QCONST16(2.4,11),M))),1);
-      st->prop[0] = QCONST16(.7, 15);
-      sum = EXTEND32(st->prop[0]);
-      for (i=1;i<M;i++)
-      {
-         st->prop[i] = MULT16_16_Q15(st->prop[i-1], decay);
-         sum = ADD32(sum, EXTEND32(st->prop[i]));
-      }
-      for (i=M-1;i>=0;i--)
-      {
-         st->prop[i] = DIV32(MULT16_16(QCONST16(.8f,15), st->prop[i]),sum);
-      }
-   }
+   mdf_init_prop(st->prop, M);
 
    st->memX = (spx_word16_t*)speex_alloc(K*sizeof(spx_word16_t));
    st->memD = (spx_word16_t*)speex_alloc(C*sizeof(spx_word16_t));
@@ -581,13 +585,13 @@ EXPORT void speex_echo_state_reset(SpeexEchoState *st)
    M = st->M;
    C=st->C;
    K=st->K;
-   for (i=0;i<N*M;i++)
+   for (i=0;i<N*M*C*K;i++)
       st->W[i] = 0;
 #ifdef TWO_PATH
-   for (i=0;i<N*M;i++)
+   for (i=0;i<N*M*C*K;i++)
       st->foreground[i] = 0;
 #endif
-   for (i=0;i<N*(M+1);i++)
+   for (i=0;i<N*(M+1)*K;i++)
       st->X[i] = 0;
    for (i=0;i<=st->frame_size;i++)
    {
@@ -596,7 +600,7 @@ EXPORT void speex_echo_state_reset(SpeexEchoState *st)
       st->Eh[i] = 0;
       st->Yh[i] = 0;
    }
-   for (i=0;i<st->frame_size;i++)
+   for (i=0;i<N*C;i++)
    {
       st->last_y[i] = 0;
    }
@@ -618,12 +622,14 @@ EXPORT void speex_echo_state_reset(SpeexEchoState *st)
    st->saturated = 0;
    st->adapted = 0;
    st->sum_adapt = 0;
+   st->leak_estimate = 0;
+   mdf_init_prop(st->prop, M);
    st->Pey = st->Pyy = FLOAT_ONE;
 #ifdef TWO_PATH
    st->Davg1 = st->Davg2 = 0;
    st->Dvar1 = st->Dvar2 = FLOAT_ZERO;
 #endif
-   for (i=0;i<3*st->frame_size;i++)
+   for (i=0;i<K*(PLAYBACK_DELAY+1)*st->frame_size;i++)
       st->play_buf[i] = 0;
    st->play_buf_pos = PLAYBACK_DELAY*st->frame_size;
    st->play_buf_started = 0;
