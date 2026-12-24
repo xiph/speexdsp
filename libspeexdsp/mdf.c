@@ -226,13 +226,19 @@ static inline spx_word32_t mdf_inner_prod(const spx_word16_t *x, const spx_word1
    return sum;
 }
 
+#if defined(USE_SSE) && !defined(FIXED_POINT)
+#include "mdf_sse.h"
+#endif
+
 /** Windowed copy of the last output, for the residual-echo estimate */
+#ifndef OVERRIDE_MDF_RESIDUAL_WINDOW
 static inline void mdf_residual_window(spx_word16_t *y, const spx_word16_t *window, const spx_word16_t *last_y, int N)
 {
    int i;
    for (i=0;i<N;i++)
       y[i] = MULT16_16_Q15(window[i], last_y[i]);
 }
+#endif
 
 /** Scale the residual-echo spectrum by the leak estimate */
 static inline void mdf_residual_scale(spx_word32_t *residual_echo, spx_word16_t leak2, int len)
@@ -243,6 +249,7 @@ static inline void mdf_residual_scale(spx_word32_t *residual_echo, spx_word16_t 
 }
 
 /** Compute power spectrum of a half-complex (packed) vector */
+#ifndef OVERRIDE_POWER_SPECTRUM
 static inline void power_spectrum(const spx_word16_t *X, spx_word32_t *ps, int N)
 {
    int i, j;
@@ -253,8 +260,10 @@ static inline void power_spectrum(const spx_word16_t *X, spx_word32_t *ps, int N
    }
    ps[j]=MULT16_16(X[i],X[i]);
 }
+#endif
 
 /** Compute power spectrum of a half-complex (packed) vector and accumulate */
+#ifndef OVERRIDE_POWER_SPECTRUM_ACCUM
 static inline void power_spectrum_accum(const spx_word16_t *X, spx_word32_t *ps, int N)
 {
    int i, j;
@@ -265,6 +274,7 @@ static inline void power_spectrum_accum(const spx_word16_t *X, spx_word32_t *ps,
    }
    ps[j]+=MULT16_16(X[i],X[i]);
 }
+#endif
 
 /** Compute cross-power spectrum of a half-complex (packed) vectors and add to acc */
 #ifdef FIXED_POINT
@@ -324,6 +334,7 @@ static inline void spectral_mul_accum16(const spx_word16_t *X, const spx_word16_
 }
 
 #else
+#ifndef OVERRIDE_SPECTRAL_MUL_ACCUM
 static inline void spectral_mul_accum(const spx_word16_t *X, const spx_word32_t *Y, spx_word16_t *acc, int N, int M)
 {
    int i,j;
@@ -343,6 +354,7 @@ static inline void spectral_mul_accum(const spx_word16_t *X, const spx_word32_t 
    }
 }
 #define spectral_mul_accum16 spectral_mul_accum
+#endif
 #endif
 
 /** Compute weighted cross-power spectrum of a half-complex (packed) vector with conjugate */
@@ -861,8 +873,12 @@ EXPORT void speex_echo_cancellation(SpeexEchoState *st, const spx_int16_t *in, c
          {
             for (j=M-1;j>=0;j--)
             {
+#ifdef OVERRIDE_MDF_GRADIENT_UPDATE
+               mdf_weighted_spectral_mul_conj_accum(st->power_1, FLOAT_SHL(PSEUDOFLOAT(st->prop[j]),-15), &st->X[(j+1)*N*K+speak*N], st->E+chan*N, &st->W[chan*N*K*M + j*N*K + speak*N], N);
+#else
                weighted_spectral_mul_conj(st->power_1, FLOAT_SHL(PSEUDOFLOAT(st->prop[j]),-15), &st->X[(j+1)*N*K+speak*N], st->E+chan*N, st->PHI, N);
                mdf_weight_update(&st->W[chan*N*K*M + j*N*K + speak*N], st->PHI, N);
+#endif
             }
          }
       }
