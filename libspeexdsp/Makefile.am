@@ -43,7 +43,7 @@ libspeexdsp_la_LDFLAGS = -no-undefined -version-info @SPEEXDSP_LT_CURRENT@:@SPEE
 libspeexdsp_la_LIBADD = $(LIBM)
 
 if BUILD_EXAMPLES
-noinst_PROGRAMS = testdenoise testecho testjitter testresample testresample2 bench_echo
+noinst_PROGRAMS = testdenoise testecho testjitter testbuffer testresample testresample2 bench_echo
 testdenoise_SOURCES = testdenoise.c
 testdenoise_LDADD = libspeexdsp.la @FFT_LIBS@
 bench_echo_SOURCES = bench_echo.c
@@ -52,7 +52,9 @@ testecho_SOURCES = testecho.c
 testecho_LDADD = libspeexdsp.la @FFT_LIBS@
 testjitter_SOURCES = testjitter.c
 testjitter_LDADD = libspeexdsp.la @FFT_LIBS@
-TESTS = testjitter
+testbuffer_SOURCES = testbuffer.c
+testbuffer_LDADD = libspeexdsp.la @FFT_LIBS@
+TESTS = testjitter testbuffer
 testresample_SOURCES = testresample.c
 testresample_LDADD = libspeexdsp.la @FFT_LIBS@ @LIBM@
 testresample2_SOURCES = testresample2.c
