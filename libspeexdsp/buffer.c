@@ -85,15 +85,15 @@ EXPORT int speex_buffer_write(SpeexBuffer *st, void *_data, int len)
       end -= st->size;
       SPEEX_COPY(st->data, data+end1 - st->write_ptr, end);
    }
+   st->write_ptr += len;
+   if (st->write_ptr >= st->size)
+      st->write_ptr -= st->size;
    st->available += len;
    if (st->available > st->size)
    {
       st->available = st->size;
       st->read_ptr = st->write_ptr;
    }
-   st->write_ptr += len;
-   if (st->write_ptr > st->size)
-      st->write_ptr -= st->size;
    return len;
 }
 
@@ -117,15 +117,15 @@ EXPORT int speex_buffer_writezeros(SpeexBuffer *st, int len)
       end -= st->size;
       SPEEX_MEMSET(st->data, 0, end);
    }
+   st->write_ptr += len;
+   if (st->write_ptr >= st->size)
+      st->write_ptr -= st->size;
    st->available += len;
    if (st->available > st->size)
    {
       st->available = st->size;
       st->read_ptr = st->write_ptr;
    }
-   st->write_ptr += len;
-   if (st->write_ptr > st->size)
-      st->write_ptr -= st->size;
    return len;
 }
 
@@ -151,7 +151,7 @@ EXPORT int speex_buffer_read(SpeexBuffer *st, void *_data, int len)
    }
    st->available -= len;
    st->read_ptr += len;
-   if (st->read_ptr > st->size)
+   if (st->read_ptr >= st->size)
       st->read_ptr -= st->size;
    return len;
 }

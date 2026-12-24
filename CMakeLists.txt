@@ -125,6 +125,7 @@ list(REMOVE_ITEM SPEEXDSP_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/libspeexdsp/testdenoise.c
     ${CMAKE_CURRENT_SOURCE_DIR}/libspeexdsp/testecho.c
     ${CMAKE_CURRENT_SOURCE_DIR}/libspeexdsp/testjitter.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/libspeexdsp/testbuffer.c
     ${CMAKE_CURRENT_SOURCE_DIR}/libspeexdsp/testresample.c
     ${CMAKE_CURRENT_SOURCE_DIR}/libspeexdsp/testresample2.c
 )
