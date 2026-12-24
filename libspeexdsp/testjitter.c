@@ -5,6 +5,7 @@
 #include "speex/speex_jitter.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 union jbpdata {
   unsigned int idx;
@@ -151,6 +152,76 @@ static int jitterDestroyCallback(void) {
    return owned_errors;
 }
 
+static int jitterGetAnotherBounds(void) {
+   int err = 0;
+   int i;
+   JitterBuffer *jb = jitter_buffer_init(10);
+   char p1_data[8] = {'1','2','3','4','5','6','7','8'};
+   char p2_data[64];
+   char p3_data[12] = {'a','b','c','d','e','f','g','h','i','j','k','l'};
+   char guarded[80];
+   char *small_heap = (char *)malloc(16);
+   JitterBufferPacket in, out;
+
+   for (i = 0; i < (int)sizeof(p2_data); i++)
+      p2_data[i] = (char)('A' + (i % 26));
+
+   /* Case 1: oversized packet into heap buffer + guarded buffer */
+   in.data = p1_data; in.len = sizeof(p1_data); in.timestamp = 100; in.span = 10; in.sequence = 1; in.user_data = 0;
+   jitter_buffer_put(jb, &in);
+   in.data = p2_data; in.len = sizeof(p2_data); in.timestamp = 100; in.span = 10; in.sequence = 2; in.user_data = 0;
+   jitter_buffer_put(jb, &in);
+   in.data = p2_data; in.len = sizeof(p2_data); in.timestamp = 100; in.span = 10; in.sequence = 3; in.user_data = 0;
+   jitter_buffer_put(jb, &in);
+   /* Case 2: smaller packet fits within caller capacity */
+   in.data = p3_data; in.len = sizeof(p3_data); in.timestamp = 100; in.span = 10; in.sequence = 4; in.user_data = 0;
+   jitter_buffer_put(jb, &in);
+
+   out.data = guarded;
+   out.len = sizeof(guarded);
+   if (jitter_buffer_get(jb, &out, 10, NULL) != JITTER_BUFFER_OK || out.len != sizeof(p1_data)) {
+      printf("GetAnother bounds: initial get failed\n");
+      err++;
+   }
+
+   /* Exact-size heap allocation catches any out-of-bounds write under ASan */
+   out.data = small_heap;
+   out.len = 16;
+   if (jitter_buffer_get_another(jb, &out) != JITTER_BUFFER_OK || out.len != 16 || memcmp(small_heap, p2_data, 16) != 0) {
+      printf("GetAnother bounds: heap truncation failed (len=%u)\n", out.len);
+      err++;
+   }
+
+   /* Sentinel bytes catch out-of-bounds write without ASan */
+   memset(guarded, 0x5A, sizeof(guarded));
+   out.data = guarded;
+   out.len = 16;
+   if (jitter_buffer_get_another(jb, &out) != JITTER_BUFFER_OK || out.len != 16 || memcmp(guarded, p2_data, 16) != 0) {
+      printf("GetAnother bounds: guarded truncation failed (len=%u)\n", out.len);
+      err++;
+   }
+   for (i = 16; i < (int)sizeof(guarded); i++) {
+      if ((unsigned char)guarded[i] != 0x5A) {
+         printf("GetAnother bounds: wrote past buffer at offset %d\n", i);
+         err++;
+         break;
+      }
+   }
+
+   /* Smaller packet must update out.len to the actual packet length */
+   memset(guarded, 0x5A, sizeof(guarded));
+   out.data = guarded;
+   out.len = 32;
+   if (jitter_buffer_get_another(jb, &out) != JITTER_BUFFER_OK || out.len != sizeof(p3_data) || memcmp(guarded, p3_data, sizeof(p3_data)) != 0) {
+      printf("GetAnother bounds: normal smaller packet failed (len=%u)\n", out.len);
+      err++;
+   }
+
+   free(small_heap);
+   jitter_buffer_destroy(jb);
+   return err;
+}
+
 int main()
 {
    char buffer[65536];
@@ -181,5 +252,6 @@ int main()
    jitter_buffer_destroy(jb);
 
    errors += jitterDestroyCallback();
+   errors += jitterGetAnotherBounds();
    return errors != 0;
 }
